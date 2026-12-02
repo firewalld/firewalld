@@ -331,6 +331,15 @@ class FirewallD(DbusServiceObject):
 
         return data
 
+    def _reload(self, stop=False):
+        """Reload rules and publish Reloaded once policy ACCEPT is active."""
+
+        def _done():
+            self.config.reload()
+            self.Reloaded()
+
+        self.fw.reload(stop, completion_callback=_done)
+
     # reload
 
     @dbus_polkit_require_auth(config.dbus.PK_ACTION_CONFIG)
@@ -339,10 +348,7 @@ class FirewallD(DbusServiceObject):
     def reload(self, sender=None):  # pylint: disable=W0613
         """Reload the firewall rules."""
         log.debug1("reload()")
-
-        self.fw.reload()
-        self.config.reload()
-        self.Reloaded()
+        self._reload()
 
     # complete_reload
 
@@ -356,10 +362,7 @@ class FirewallD(DbusServiceObject):
         starts the firewall again.
         """
         log.debug1("completeReload()")
-
-        self.fw.reload(True)
-        self.config.reload()
-        self.Reloaded()
+        self._reload(True)
 
     @dbus_service_signal(config.dbus.DBUS_INTERFACE)
     @dbus_handle_exceptions
@@ -1090,9 +1093,7 @@ class FirewallD(DbusServiceObject):
         self.fw.set_log_denied(value)
         self.LogDeniedChanged(value)
         # must reload the firewall as well
-        self.fw.reload()
-        self.config.reload()
-        self.Reloaded()
+        self._reload()
 
     @dbus_service_signal(config.dbus.DBUS_INTERFACE, signature="s")
     @dbus_handle_exceptions
@@ -1151,9 +1152,7 @@ class FirewallD(DbusServiceObject):
         self.accessCheck(sender)
         self.fw.set_default_zone(zone)
         self.DefaultZoneChanged(zone)
-        self.fw.reload()
-        self.config.reload()
-        self.Reloaded()
+        self._reload()
 
     @dbus_service_signal(config.dbus.DBUS_INTERFACE, signature="s")
     @dbus_handle_exceptions

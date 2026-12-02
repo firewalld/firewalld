@@ -561,7 +561,43 @@ class Firewall:
                 )
         self.config.set_direct(obj)
 
+    def _ipset_entry_apply_begin(self):
+        if self._offline or not self.nftables_enabled:
+            return
+        self.nftables_backend.ipset_entry_apply_begin()
+
+    def _defer_until_ipset_entries_applied(self, callback):
+        if self._offline or not self.nftables_enabled:
+            callback()
+            return
+        self.nftables_backend.defer_until_ipset_entries_applied(callback)
+
+    def _finish_startup(self, failed):
+        """Publish startup once deferred ipset entries are in the kernel."""
+
+        def _done():
+            self._state = "FAILED" if failed else "RUNNING"
+            self.set_policy("ACCEPT")
+
+        self._defer_until_ipset_entries_applied(_done)
+
+    def _accept_policy_on_backend(self, backend_name):
+        if backend_name == "nftables":
+            for rule in self._set_policy_build_rules(self.nftables_backend, "ACCEPT"):
+                self.nftables_backend.set_rule(rule, self._log_denied)
+            return
+
+        for rule in self._set_policy_build_rules(self.ip4tables_backend, "ACCEPT"):
+            self.ip4tables_backend.set_rule(rule, self._log_denied)
+        if self.ip6tables_enabled:
+            for rule in self._set_policy_build_rules(self.ip6tables_backend, "ACCEPT"):
+                self.ip6tables_backend.set_rule(rule, self._log_denied)
+
     def _start_apply_objects(self, reload=False, complete_reload=False):
+        # Drop chunks queued by an older start/reload. Entry adds that belong
+        # to this apply increment the new generation.
+        self._ipset_entry_apply_begin()
+
         with self.with_transaction() as transaction:
 
             if not reload:
@@ -726,8 +762,7 @@ class Firewall:
             )
             try:
                 self._start_failsafe()
-                self._state = "FAILED"
-                self.set_policy("ACCEPT")
+                self._finish_startup(failed=True)
             except Exception as new_ex:
                 log.error(original_ex)
                 log.exception()
@@ -747,8 +782,7 @@ class Firewall:
             # state.
             raise original_ex
         else:
-            self._state = "RUNNING"
-            self.set_policy("ACCEPT")
+            self._finish_startup(failed=False)
 
     def _loader_config_file_generator(self, path):
         if not os.path.isdir(path):
@@ -1202,7 +1236,7 @@ class Firewall:
 
     # RELOAD
 
-    def reload(self, stop=False):
+    def reload(self, stop=False, completion_callback=None):
         # we're about to load the on-disk config, so verify it's sane.
         check_on_disk_config(self)
 
@@ -1314,33 +1348,28 @@ class Firewall:
                     )
 
         self._panic = _panic
-        if not self._panic:
-            self.set_policy("ACCEPT")
 
-        # If the FirewallBackend changed, then we must also cleanup the policy
-        # for the old backend that was set to DROP above.
-        if not self._panic and old_firewall_backend != self._firewall_backend:
-            if old_firewall_backend == "nftables":
-                for rule in self._set_policy_build_rules(
-                    self.nftables_backend, "ACCEPT"
-                ):
-                    self.nftables_backend.set_rule(rule, self._log_denied)
+        def _done():
+            if not self._panic:
+                self.set_policy("ACCEPT")
+
+            # If the FirewallBackend changed, then we must also cleanup the
+            # policy for the old backend that was set to DROP above.
+            if not self._panic and old_firewall_backend != self._firewall_backend:
+                self._accept_policy_on_backend(old_firewall_backend)
+
+            if start_exception:
+                self._state = "FAILED"
             else:
-                for rule in self._set_policy_build_rules(
-                    self.ip4tables_backend, "ACCEPT"
-                ):
-                    self.ip4tables_backend.set_rule(rule, self._log_denied)
-                if self.ip6tables_enabled:
-                    for rule in self._set_policy_build_rules(
-                        self.ip6tables_backend, "ACCEPT"
-                    ):
-                        self.ip6tables_backend.set_rule(rule, self._log_denied)
+                self._state = "RUNNING"
+                if completion_callback is not None:
+                    completion_callback()
 
+        # Hold ACCEPT while nftables is still applying ipset entries. An empty
+        # set would fail to drop traffic that the restored ruleset references.
+        self._defer_until_ipset_entries_applied(_done)
         if start_exception:
-            self._state = "FAILED"
             raise start_exception
-        else:
-            self._state = "RUNNING"
 
     # STATE
 
