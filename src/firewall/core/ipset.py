@@ -272,20 +272,49 @@ def normalize_ipset_entry(entry):
     return ",".join(_entry)
 
 
+def _entry_bounds(entry):
+    """Return the inclusive first and last address of a network or dash range"""
+    if "," in entry:
+        return None
+    try:
+        if "-" in entry:
+            start, end = entry.split("-", 1)
+            first = ipaddress.ip_address(start)
+            if "/" in end:
+                last = ipaddress.ip_network(end, strict=False).broadcast_address
+            else:
+                last = ipaddress.ip_address(end)
+        else:
+            network = ipaddress.ip_network(entry, strict=False)
+            first = network.network_address
+            last = network.broadcast_address
+    except ValueError:
+        return None
+    if first.version != last.version or int(first) > int(last):
+        return None
+    return first, last
+
+
 def check_entry_overlaps_existing(entry, entries):
     """Check if entry overlaps any entry in the list of entries"""
     # Only check simple types
     if len(entry.split(",")) > 1:
         return
 
-    try:
-        entry_network = ipaddress.ip_network(entry, strict=False)
-    except ValueError:
+    new_bounds = _entry_bounds(entry)
+    if new_bounds is None:
         # could not parse the new IP address, maybe a MAC
         return
 
     for itr in entries:
-        if entry_network.overlaps(ipaddress.ip_network(itr, strict=False)):
+        old_bounds = _entry_bounds(itr)
+        if old_bounds is None:
+            continue
+        if (
+            new_bounds[0].version == old_bounds[0].version
+            and int(new_bounds[0]) <= int(old_bounds[1])
+            and int(old_bounds[0]) <= int(new_bounds[1])
+        ):
             raise FirewallError(
                 errors.INVALID_ENTRY,
                 "Entry '{}' overlaps with existing entry '{}'".format(entry, itr),
