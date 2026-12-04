@@ -105,6 +105,11 @@ class nftables:
         self.rule_ref_count = {}
         self.rule_priority_counts = {}
         self.dispatch_index_cache = {}
+        # Large ipset restores add entries from the main loop. A newer apply
+        # bumps the generation so leftover chunks cannot publish policy ACCEPT.
+        self._ipset_generation = 0
+        self._ipset_pending = 0
+        self._ipset_callback = None
 
         self.nftables = Nftables()
         self.nftables.set_echo_output(True)
@@ -3092,6 +3097,61 @@ class nftables:
 
         return family
 
+    def ipset_entry_apply_begin(self):
+        """Start a new ipset restore cycle.
+
+        Chunks queued by an older cycle must not run the policy callback.
+        """
+        self._ipset_generation += 1
+        self._ipset_pending = 0
+        self._ipset_callback = None
+
+    def defer_until_ipset_entries_applied(self, callback):
+        """Run callback once queued ipset entry chunks have been applied.
+
+        Entry adds are idle callbacks so a large set does not block D-Bus
+        (#1277). Callers use this to hold policy ACCEPT until those adds have
+        reached the kernel (#1573). With nothing queued, callback runs now.
+        """
+        if self._ipset_pending == 0:
+            callback()
+            return
+
+        log.debug1(
+            "Deferring policy ACCEPT until %d ipset entry chunk(s) are applied",
+            self._ipset_pending,
+        )
+        self._ipset_callback = callback
+
+    def _ipset_chunk_finished(self, generation):
+        if generation != self._ipset_generation:
+            return
+
+        self._ipset_pending -= 1
+        if self._ipset_pending == 0 and self._ipset_callback is not None:
+            callback = self._ipset_callback
+            self._ipset_callback = None
+            callback()
+
+    def _queue_ipset_entry_chunk(self, set_name, entries):
+        generation = self._ipset_generation
+        chunk = list(entries)
+        self._ipset_pending += 1
+
+        def _idle():
+            try:
+                rules = self.build_set_add_rules(set_name, chunk)
+                self.set_rules(rules, self._fw.get_log_denied())
+                log.debug1("Added %d entries to ipset '%s'", len(chunk), set_name)
+            except Exception as e:
+                log.error("While restoring ipset entries the following Error occurred:")
+                log.error(e)
+            finally:
+                self._ipset_chunk_finished(generation)
+            return False
+
+        GLib.idle_add(_idle)
+
     def set_restore(
         self, set_name, type_name, entries, create_options=None, entry_options=None
     ):
@@ -3100,17 +3160,9 @@ class nftables:
         rules.extend(self.build_set_flush_rules(set_name))
         self.set_rules(rules, self._fw.get_log_denied())
 
-        def _idle_set_add_entries(entries):
-            try:
-                rules = self.build_set_add_rules(set_name, entries)
-                self.set_rules(rules, self._fw.get_log_denied())
-            except Exception as e:
-                log.error("While restoring ipset entries the following Error occurred:")
-                log.error(e)
-
         # Avoid large memory usage by chunking the entries. Additionally, add
         # the entries from the GLib main loop when it's idle. This avoids
         # blocking the main loop for too long.
         #
         for i in range(0, len(entries), 1000):
-            GLib.idle_add(lambda x: _idle_set_add_entries(x), entries[i : i + 1000])
+            self._queue_ipset_entry_chunk(set_name, entries[i : i + 1000])

@@ -1,0 +1,27 @@
+FWD_START_TEST([policy ACCEPT waits until ipset entries are applied])
+AT_KEYWORDS(ipset gh1573)
+
+dnl Two idle chunks. firewall-cmd --reload returns before those chunks run,
+dnl so the kernel set is observed after the daemon has returned to its main loop.
+
+AT_CHECK([sh -c '
+for I in $(seq 0 1000); do
+    echo "198.18.$((I / 256)).$((I % 256))"
+done > ./entries
+'], 0, [ignore])
+
+FWD_CHECK([-q --permanent --new-ipset gh1573 --type hash:ip])
+FWD_CHECK([-q --permanent --ipset gh1573 --add-entries-from-file ./entries])
+FWD_CHECK([-q --permanent --zone=public --add-rich-rule="rule family=ipv4 source ipset=gh1573 drop"])
+
+FWD_RELOAD()
+
+FWD_CHECK([-q --ipset=gh1573 --query-entry 198.18.0.0])
+FWD_CHECK([-q --ipset=gh1573 --query-entry 198.18.3.232])
+
+m4_if(nftables, FIREWALL_BACKEND, [
+    WAIT_UNTIL([test "$(NS_CMD([nft list set inet firewalld gh1573 | grep -o 198.18 | wc -l]))" -eq 1001])
+    AT_CHECK([NS_CMD([nft list table inet firewalld_policy_drop])], [1], [ignore], [ignore])
+])
+
+FWD_END_TEST()
