@@ -11,6 +11,7 @@
 
 # can be used as standalone or with --permanent
 OPTIONS_CONFIG="--get-zones --get-policies --get-services --get-icmptypes --get-helpers \
+                --get-ipsets \
                 --list-all-zones --list-all-policies \
                 --info-zone= --info-policy= --info-service= --info-icmptype= \
                 --info-ipset= --info-helper="
@@ -55,7 +56,7 @@ OPTIONS_POLICY_PERMANENT="--get-priority --set-priority="
 
 OPTIONS_IPSET_ACTION_ACTION="--add-entry= --remove-entry= --query-entry= --add-entries-from-file= --remove-entries-from-file"
 
-OPTIONS_IPSET_ADAPT_QUERY="--list-entries"
+OPTIONS_IPSET_ADAPT_QUERY="--get-entries"
 
 # can be used with/without preceding --zone=<zone>
 OPTIONS_ZONE="${OPTIONS_ZONE_INTERFACES_SOURCES} \
@@ -98,7 +99,8 @@ OPTIONS_PERMANENT="${OPTIONS_CONFIG} \
                    ${OPTIONS_PERMANENT_ONLY} \
                    --zone= ${OPTIONS_ZONE} \
                    --policy= ${OPTIONS_POLICY_PERMANENT} \
-                   ${OPTIONS_ZONE_POLICY_PERMANENT}"
+                   ${OPTIONS_ZONE_POLICY_PERMANENT} \
+                   --ipset= ${OPTIONS_IPSET}"
 
 OPTIONS_DIRECT="--passthrough \
         --add-chain --remove-chain --query-chain --get-chains --get-all-chains \
@@ -117,6 +119,7 @@ OPTIONS_GENERAL="--help --version \
                  ${OPTIONS_CONFIG} \
                  --zone= ${OPTIONS_ZONE} \
                  --policy= \
+                 --ipset= ${OPTIONS_IPSET} \
                  --permanent --direct"
 
 _firewall_cmd()
@@ -180,7 +183,7 @@ _firewall_cmd()
     --ipset=*)
         COMPREPLY=( $( compgen -W "${OPTIONS_IPSET}" -- "$cur" ) )
         ;;
-    --*-ipset)
+    --ipset|--*-ipset)
         if [[ ${words[@]} == *--permanent* ]]; then
           COMPREPLY=( $( compgen -W '`firewall-cmd --permanent --get-ipsets`' -- "$cur" ) )
         else
