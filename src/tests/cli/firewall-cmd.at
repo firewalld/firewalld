@@ -2241,3 +2241,48 @@ AT_DATA([./ipsets/foobar.xml], [dnl
     AT_CHECK([rm ./zones/foobar.xml])
 
 FWD_END_TEST([ignore])
+
+FWD_START_TEST([list-all-active])
+    AT_KEYWORDS(zone policy direct list)
+
+    dnl Basic test - command should run without error
+    FWD_CHECK([--list-all-active], 0, [ignore])
+
+    dnl All four section headings are always present
+    FWD_CHECK([--list-all-active | grep "ACTIVE ZONES:"], 0, [ignore])
+    FWD_CHECK([--list-all-active | grep "ACTIVE POLICIES:"], 0, [ignore])
+    FWD_CHECK([--list-all-active | grep "DIRECT RULES:"], 0, [ignore])
+    FWD_CHECK([--list-all-active | grep "DIRECT PASSTHROUGHS:"], 0, [ignore])
+
+    dnl Runtime only - must be rejected together with --permanent
+    dnl Not replayed against firewall-offline-cmd: there is no runtime state
+    dnl there, so FWD_CHECK's --permanent rewrite would assert nothing.
+    m4_ifdef([TESTING_FIREWALL_OFFLINE_CMD], [], [
+    FWD_CHECK([--permanent --list-all-active], 2, ignore, ignore)
+    ])
+
+    dnl Stand-alone listing: rejected when combined with --zone
+    FWD_CHECK([--list-all-active --zone=work], 2, ignore, ignore)
+
+    dnl The default zone is always listed, even with nothing bound to it
+    FWD_CHECK([--list-all-active | grep "^public"], 0, [ignore])
+
+    dnl A non-default inactive zone is omitted, unlike --list-all-zones
+    FWD_CHECK([--list-all-zones | grep "^work"], 0, [ignore])
+    FWD_CHECK([--list-all-active | grep "^work"], 1, [ignore])
+
+    dnl Binding an interface makes that zone active and listed
+    FWD_CHECK([--zone=work --add-interface=dummy], 0, ignore)
+    FWD_CHECK([--list-all-active | grep "^work"], 0, [ignore])
+    FWD_CHECK([--list-all-active | grep "interfaces: dummy"], 0, [ignore])
+
+    dnl Unbinding the interface makes the zone inactive again
+    FWD_CHECK([--zone=work --remove-interface=dummy], 0, ignore)
+    FWD_CHECK([--list-all-active | grep "^work"], 1, [ignore])
+
+    dnl Direct rules and passthroughs are reported
+    FWD_CHECK([--direct --add-rule ipv4 filter INPUT 0 -p tcp --dport 12345 -j ACCEPT], 0, [ignore])
+    FWD_CHECK([--list-all-active | grep "12345"], 0, [ignore])
+    FWD_CHECK([--direct --add-passthrough ipv4 -t filter -A INPUT -p tcp --dport 54321 -j DROP], 0, [ignore])
+    FWD_CHECK([--list-all-active | grep "54321"], 0, [ignore])
+FWD_END_TEST

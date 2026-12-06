@@ -64,6 +64,7 @@ Status Options
   --reset-to-defaults
                        Reset configuration to firewalld's default configuration
   --check-config       Check permanent configuration for errors
+  --list-all-active    List all active zones, policies and direct rules
 
 Log Denied Options
   --get-log-denied     Print the log denied value
@@ -584,6 +585,7 @@ parser_group_standalone.add_argument(
 )
 parser_group_standalone.add_argument("--list-all-zones", action="store_true")
 parser_group_standalone.add_argument("--list-all-policies", action="store_true")
+parser_group_standalone.add_argument("--list-all-active", action="store_true")
 
 parser_group_standalone.add_argument("--info-zone", metavar="<zone>")
 parser_group_standalone.add_argument("--info-policy", metavar="<policy>")
@@ -1068,6 +1070,7 @@ options_config = (
     or a.get_helpers
     or a.get_policies
     or a.list_all_policies
+    or a.list_all_active
 )
 
 options_zone_and_policy_adapt_query = (
@@ -1333,6 +1336,7 @@ options_list_get = (
     or a.get_destinations
     or a.get_description
     or a.list_all_policies
+    or a.list_all_active
     or a.info_policy
     or a.get_policies
     or a.get_active_policies
@@ -2492,6 +2496,9 @@ if a.permanent:
             cmd.print_policy_info(policy, settings)
             cmd.print_msg("")
         sys.exit(0)
+
+    elif a.list_all_active:
+        cmd.fail("--list-all-active does not support --permanent")
 
     elif a.policy_set:
         for _policy in filter(
@@ -4050,6 +4057,53 @@ elif a.list_all_policies:
             policy, fw.getPolicySettings(policy), active_policies=active_policies
         )
         cmd.print_msg("")
+    sys.exit(0)
+
+elif a.list_all_active:
+    cmd.print_msg("ACTIVE ZONES:")
+    default_zone = fw.getDefaultZone()
+    active_zones = fw.getActiveZones()
+
+    # Active zones are those with an interface or source bound; the default
+    # zone is always shown, even when nothing is bound to it.
+    zones_to_show = set(active_zones) | {default_zone}
+
+    for zone in sorted(zones_to_show):
+        cmd.print_zone_info(
+            zone,
+            fw.getZoneSettings(zone),
+            default_zone=default_zone,
+            active_zones=active_zones,
+        )
+        cmd.print_msg("")
+
+    cmd.print_msg("ACTIVE POLICIES:")
+    active_policies = fw.getActivePolicies()
+    # Only show active policies (not disabled ones)
+    for policy in active_policies:
+        cmd.print_policy_info(
+            policy, fw.getPolicySettings(policy), active_policies=active_policies
+        )
+        cmd.print_msg("")
+
+    if not active_policies:
+        cmd.print_msg("  (none)")
+        cmd.print_msg("")
+
+    cmd.print_msg("DIRECT RULES:")
+    rules = fw.getAllRules()
+    for ipv, table, chain, priority, rule in rules:
+        cmd.print_msg("%s %s %s %d %s" % (ipv, table, chain, priority, joinArgs(rule)))
+    if not rules:
+        cmd.print_msg("  (none)")
+    cmd.print_msg("")
+
+    cmd.print_msg("DIRECT PASSTHROUGHS:")
+    passthroughs = fw.getAllPassthroughs()
+    for ipv, rule in passthroughs:
+        cmd.print_msg("%s %s" % (ipv, joinArgs(rule)))
+    if not passthroughs:
+        cmd.print_msg("  (none)")
     sys.exit(0)
 
 elif a.info_zone:

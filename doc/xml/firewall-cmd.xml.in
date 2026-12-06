@@ -442,6 +442,33 @@
       </varlistentry>
 
       <varlistentry>
+        <term><option>--list-all-active</option></term>
+        <listitem>
+          <para>
+            List all active runtime configuration. This shows:
+          </para>
+          <itemizedlist>
+            <listitem>
+              <para><emphasis role="bold">ACTIVE ZONES:</emphasis> Zones with interfaces or sources assigned, plus the default zone, which is always listed even when nothing is bound to it</para>
+            </listitem>
+            <listitem>
+              <para><emphasis role="bold">ACTIVE POLICIES:</emphasis> Policies whose ingress and egress zones currently resolve</para>
+            </listitem>
+            <listitem>
+              <para><emphasis role="bold">DIRECT RULES:</emphasis> Direct rules</para>
+            </listitem>
+            <listitem>
+              <para><emphasis role="bold">DIRECT PASSTHROUGHS:</emphasis> Direct passthroughs</para>
+            </listitem>
+          </itemizedlist>
+          <para>
+            This option only works with runtime configuration (does not support --permanent),
+            and cannot be combined with <option>--zone</option> or <option>--policy</option>.
+          </para>
+        </listitem>
+      </varlistentry>
+
+      <varlistentry>
         <term><option>--permanent</option> <option>--new-policy</option>=<replaceable>policy</replaceable></term>
         <listitem>
           <para>
