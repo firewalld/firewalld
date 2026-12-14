@@ -11,6 +11,7 @@ import copy
 import time
 import traceback
 from typing import Dict, List
+from gi.repository import GLib
 from firewall import config
 from firewall import functions
 from firewall.core import ipXtables
@@ -96,6 +97,7 @@ class Firewall:
 
     def __init_vars(self):
         self._state = "INIT"
+        self._set_policy_defer = 0
         self._panic = False
         self._default_zone = config.FALLBACK_ZONE
         self._default_zone_interfaces = []
@@ -748,7 +750,7 @@ class Firewall:
             raise original_ex
         else:
             self._state = "RUNNING"
-            self.set_policy("ACCEPT")
+            self.set_policy("ACCEPT", defer=True)
 
     def _loader_config_file_generator(self, path):
         if not os.path.isdir(path):
@@ -1065,7 +1067,30 @@ class Firewall:
             }
         return backend.build_set_policy_rules(policy, policy_details)
 
-    def set_policy(self, policy, policy_details=None, use_transaction=None):
+    def set_policy(
+        self, policy, policy_details=None, use_transaction=None, defer=False
+    ):
+        # Any call supersedes a pending deferred one: a newer apply, or a
+        # synchronous DROP/ACCEPT, must win over a stale queued ACCEPT.
+        if self._set_policy_defer:
+            GLib.source_remove(self._set_policy_defer)
+            self._set_policy_defer = 0
+
+        # Defer onto the GLib main loop so this runs after work already
+        # queued there, i.e. ipset entry adds (#1277). This holds the drop
+        # policy in place until the restored sets are populated, closing the
+        # window where traffic an ipset should drop was accepted (#1573).
+        # Offline has no main loop, so there we apply synchronously.
+        if defer and not self._offline:
+
+            def _idle():
+                self._set_policy_defer = 0
+                self.set_policy(policy, policy_details, use_transaction)
+                return False
+
+            self._set_policy_defer = GLib.idle_add(_idle)
+            return
+
         with self.with_transaction(use_transaction) as transaction:
 
             log.debug1(
@@ -1315,7 +1340,7 @@ class Firewall:
 
         self._panic = _panic
         if not self._panic:
-            self.set_policy("ACCEPT")
+            self.set_policy("ACCEPT", defer=True)
 
         # If the FirewallBackend changed, then we must also cleanup the policy
         # for the old backend that was set to DROP above.
