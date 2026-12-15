@@ -1,0 +1,38 @@
+FWD_START_TEST([runtime-to-permanent keeps the ports of services])
+AT_KEYWORDS(gh1648)
+
+dnl runtimeToPermanent() passed the dict from getServiceSettings2() to the
+dnl tuple based update() / addService(), which wrote the dict keys into the
+dnl service XML and dropped the ports.
+
+dnl update an existing permanent service
+FWD_CHECK([--permanent --new-service mysvc], 0, [ignore])
+FWD_CHECK([--permanent --service mysvc --add-port 8443/tcp], 0, [ignore])
+FWD_RELOAD()
+FWD_CHECK([--info-service mysvc | TRIM_WHITESPACE | grep '^ports:'], 0, [dnl
+ports: 8443/tcp
+])
+FWD_CHECK([--permanent --service mysvc --remove-port 8443/tcp], 0, [ignore])
+FWD_CHECK([--permanent --service mysvc --get-ports], 0, [dnl
+])
+FWD_CHECK([--runtime-to-permanent], 0, [ignore])
+FWD_CHECK([--permanent --service mysvc --get-ports], 0, [dnl
+8443/tcp
+])
+FWD_RELOAD()
+FWD_CHECK([--info-service mysvc | TRIM_WHITESPACE | grep '^ports:'], 0, [dnl
+ports: 8443/tcp
+])
+
+dnl create a missing permanent service
+FWD_CHECK([--permanent --delete-service mysvc], 0, [ignore])
+FWD_CHECK([--runtime-to-permanent], 0, [ignore])
+FWD_CHECK([--permanent --service mysvc --get-ports], 0, [dnl
+8443/tcp
+])
+FWD_RELOAD()
+FWD_CHECK([--info-service mysvc | TRIM_WHITESPACE | grep '^ports:'], 0, [dnl
+ports: 8443/tcp
+])
+
+FWD_END_TEST()
