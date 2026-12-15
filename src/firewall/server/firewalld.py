@@ -418,12 +418,12 @@ class FirewallD(DbusServiceObject):
                     conf_obj = self.config.getServiceByName(name)
                     if conf_obj.getSettings2() != conf:
                         log.debug1("Copying service '%s' settings" % name)
-                        conf_obj.update(conf)
+                        conf_obj.update2(conf)
                     else:
                         log.debug1("Service '%s' is identical, ignoring." % name)
                 else:
                     log.debug1("Creating service '%s'" % name)
-                    self.config.addService(name, conf)
+                    self.config.addService2(name, conf)
             except Exception as e:
                 log.warning(
                     "Runtime To Permanent failed on service '%s': %s" % (name, e)
