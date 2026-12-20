@@ -3740,6 +3740,7 @@ class FirewallConfig:
                         (port, proto) = text.split("/")
                 except:
                     return None
+                rule_params["element"] = rich.Rich_Port(port, proto)
             elif combolabel == _("protocol"):
                 rule_params["element"] = rich.Rich_Protocol(
                     self.richRuleDialogElementChooser.get_text()
