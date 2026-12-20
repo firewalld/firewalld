@@ -1287,7 +1287,7 @@ class Firewall(object):
             self.zone.change_default_zone(_old_dz, _zone)
 
             # Move interfaces from old default zone to the new one.
-            for iface in self.zone.get_zone(_old_dz).interfaces:
+            for iface in list(self.zone.get_zone(_old_dz).interfaces):
                 if iface in self._default_zone_interfaces:
                     # move only those that were added to default zone
                     # (not those that were added to specific zone same as default)
