@@ -42,16 +42,10 @@ block dmz drop external home internal public trusted work
 FWD_CHECK([--permanent --get-zones], 0, [dnl
 block dmz drop external home internal public trusted work
 ])
-AT_CHECK([rm -rf ./combined])
+AT_CHECK([rm -rf ./zones/combined])
 
 dnl NOT allowed: combined zone with dot in directory
 AT_CHECK([mkdir -p ./zones/combined.42])
-AT_DATA([./zones/combined.42/zone.1.xml], [dnl
-<?xml version="1.0" encoding="utf-8"?>
-<zone>
-<service name="ssh" />
-</zone>
-])
 AT_DATA([./zones/combined.42/justazone.xml], [dnl
 <?xml version="1.0" encoding="utf-8"?>
 <zone>
@@ -67,6 +61,6 @@ block dmz drop external home internal public trusted work
 FWD_CHECK([--permanent --get-zones], 0, [dnl
 block dmz drop external home internal public trusted work
 ])
-AT_CHECK([rm -rf ./combined.42])
+AT_CHECK([rm -rf ./zones/combined.42])
 
 FWD_END_TEST([-e '/ERROR: INVALID_NAME:/d'])

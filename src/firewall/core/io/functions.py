@@ -100,6 +100,8 @@ def check_on_disk_config(fw):
                     obj = readers[reader]["reader"](
                         file, directory, check_name_len=False
                     )
+                    # the runtime zone is named after the directory
+                    obj.check_name(os.path.basename(directory))
                 readers[reader]["add"](obj)
 
     fw_config.full_check_config()
