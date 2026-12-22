@@ -272,6 +272,7 @@ CONFIG_FILES = \
 	services/ms-wbt.xml \
 	services/murmur.xml \
 	services/mysql.xml \
+	services/nano.xml \
 	services/nbd.xml \
 	services/nebula.xml \
 	services/need-for-speed-most-wanted.xml \

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<service>
+  <short>Nano</short>
+  <description>The default peering port used by a Nano (XNO) node on the live network. Enable this option if you plan to run a Nano node. The RPC (7076) and WebSocket (7078) ports are not part of this service; they are meant to stay local.</description>
+  <port protocol="tcp" port="7075"/>
+</service>
