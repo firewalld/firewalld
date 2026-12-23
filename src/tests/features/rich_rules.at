@@ -181,7 +181,7 @@ FWD_RELOAD
 NFT_LIST_RULES([inet], [mangle_PRE_policy_foobar_pre], 0, [dnl
     table inet firewalld {
         chain mangle_PRE_policy_foobar_pre {
-            mark set mark & 0x0000ff00 ^ 0x00006600
+            mark set mark & 0xffff66ff | 0x00006600
             mark set 0x000004d2
         }
     }
@@ -204,7 +204,7 @@ FWD_RELOAD
 NFT_LIST_RULES([inet], [mangle_PRE_policy_foobar_pre], 0, [dnl
     table inet firewalld {
         chain mangle_PRE_policy_foobar_pre {
-            mark set mark & 0x0000ff00 ^ 0x00006600
+            mark set mark & 0xffff66ff | 0x00006600
             mark set 0x000004d2
         }
     }
@@ -228,7 +228,7 @@ FWD_RELOAD
 NFT_LIST_RULES([inet], [mangle_PRE_policy_foobar_pre], 0, [dnl
     table inet firewalld {
         chain mangle_PRE_policy_foobar_pre {
-            mark set mark & 0x0000ff00 ^ 0x00006600
+            mark set mark & 0xffff66ff | 0x00006600
             mark set 0x000004d2
         }
     }
