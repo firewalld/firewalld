@@ -1859,12 +1859,15 @@ class nftables:
             chain = "%s_%s_%s" % (table, _policy, chain_suffix)
             value = rich_rule.action.set.split("/")
             if len(value) > 1:
+                # same as iptables --set-xmark: clear the bits in the mask,
+                # then xor the value
+                keep_mask = int(value[1], 0) ^ 0xFFFFFFFF
                 rule_action = {
                     "mangle": {
                         "key": {"meta": {"key": "mark"}},
                         "value": {
                             "^": [
-                                {"&": [{"meta": {"key": "mark"}}, value[1]]},
+                                {"&": [{"meta": {"key": "mark"}}, keep_mask]},
                                 value[0],
                             ]
                         },
